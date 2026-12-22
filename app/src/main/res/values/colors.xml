@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 日间（复刻原作暖棕复古质感） -->
+    <color name="bg_root">#EAE4D9</color>
+    <color name="bg_sidebar">#D8CFBF</color>
+    <color name="bg_row">#F3EEE6</color>
+    <color name="bg_row_current">#6E5F50</color>
+    <color name="text_title">#3B322A</color>
+    <color name="text_sub">#8D8070</color>
+    <color name="text_on_dark">#F2ECE1</color>
+    <color name="accent">#E8833A</color>
+    <color name="btn_dark">#4B4138</color>
+    <color name="icon_idle">#6B5D4E</color>
+    <color name="divider">#C9BDA9</color>
+    <color name="reveal_bg">#4B4138</color>
+    <color name="search_box">#FFFFFF</color>
+    <color name="cover_a">#8A6F5B</color>
+    <color name="cover_b">#5B4636</color>
+    <color name="scrim">#99000000</color>
+</resources>

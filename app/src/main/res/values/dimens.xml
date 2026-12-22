@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="sidebar_width">56dp</dimen>
+    <dimen name="row_height">64dp</dimen>
+    <dimen name="disc_size">96dp</dimen>
+    <dimen name="disc_overlap">26dp</dimen>
+    <dimen name="disc_gap">84dp</dimen>
+    <dimen name="control_btn">52dp</dimen>
+    <dimen name="sidebar_icon_size">24dp</dimen>
+    <dimen name="row_padding">14dp</dimen>
+</resources>

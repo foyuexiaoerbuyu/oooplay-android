@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 夜间模式 -->
+    <color name="bg_root">#26211C</color>
+    <color name="bg_sidebar">#1D1915</color>
+    <color name="bg_row">#332C25</color>
+    <color name="bg_row_current">#8A7358</color>
+    <color name="text_title">#EAE1D2</color>
+    <color name="text_sub">#A89A86</color>
+    <color name="text_on_dark">#171310</color>
+    <color name="accent">#F09650</color>
+    <color name="btn_dark">#171310</color>
+    <color name="icon_idle">#B7A78F</color>
+    <color name="divider">#453B31</color>
+    <color name="reveal_bg">#171310</color>
+    <color name="search_box">#3D352D</color>
+    <color name="cover_a">#6E5744</color>
+    <color name="cover_b">#3C2F25</color>
+    <color name="scrim">#CC000000</color>
+</resources>

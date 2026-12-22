@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/row_height"
+    android:layout_marginBottom="1dp">
+
+    <!-- 右滑置底：左侧露出向下箭头 -->
+    <LinearLayout
+        android:id="@+id/revealLeft"
+        android:layout_width="72dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:gravity="center"
+        android:background="@color/reveal_bg"
+        android:visibility="invisible">
+        <ImageView
+            android:id="@+id/arrowDown"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:src="@drawable/ic_arrow_down"
+            android:contentDescription="@string/off" />
+    </LinearLayout>
+
+    <!-- 左滑置顶：右侧露出向上箭头 -->
+    <LinearLayout
+        android:id="@+id/revealRight"
+        android:layout_width="72dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:gravity="center"
+        android:background="@color/reveal_bg"
+        android:visibility="invisible">
+        <ImageView
+            android:id="@+id/arrowUp"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:src="@drawable/ic_arrow_up"
+            android:contentDescription="@string/on" />
+    </LinearLayout>
+
+    <!-- 内容层（随手势平移） -->
+    <LinearLayout
+        android:id="@+id/content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_row"
+        android:paddingStart="@dimen/row_padding"
+        android:paddingEnd="@dimen/row_padding">
+
+        <!-- 当前行首播放 / 暂停状态图标（复刻草图） -->
+        <ImageView
+            android:id="@+id/stateIcon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginEnd="10dp"
+            android:visibility="gone"
+            android:contentDescription="@string/on" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/text_title"
+                android:textSize="16dp"
+                android:textStyle="bold"
+                android:singleLine="true"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/sub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/text_sub"
+                android:textSize="12dp"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:layout_marginTop="2dp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/artistIcon"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="10dp"
+            android:visibility="gone"
+            android:contentDescription="@string/artist" />
+    </LinearLayout>
+</FrameLayout>
