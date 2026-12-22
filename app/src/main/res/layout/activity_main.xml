@@ -127,6 +127,46 @@
             android:textSize="11dp" />
     </LinearLayout>
 
+    <!-- 左半屏歌单面板：全部音乐 + 自建歌单，底部新建歌单 -->
+    <LinearLayout
+        android:id="@+id/playlistPanel"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:background="@color/bg_root"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/playlists"
+            android:textColor="@color/text_title"
+            android:textSize="22dp"
+            android:textStyle="bold" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/playlistList"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="16dp"
+            android:clipToPadding="false" />
+
+        <Button
+            android:id="@+id/btnNewPlaylist"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="?attr/selectableItemBackground"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:textColor="@color/accent"
+            android:text="@string/new_playlist" />
+    </LinearLayout>
+
     <!-- 右栏：层叠结构，圆盘跨压在侧边栏与列表交界处 -->
     <FrameLayout
         android:layout_width="0dp"
@@ -162,6 +202,12 @@
                     android:src="@drawable/ic_search"
                     android:tooltipText="@string/search_hint"
                     android:contentDescription="@string/search_hint" />
+                <ImageButton
+                    android:id="@+id/btnPlaylists"
+                    style="@style/SideBarButton"
+                    android:src="@drawable/ic_playlist"
+                    android:tooltipText="@string/playlists"
+                    android:contentDescription="@string/playlists" />
                 <ImageButton
                     android:id="@+id/btnMode"
                     style="@style/SideBarButton"

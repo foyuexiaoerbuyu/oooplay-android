@@ -35,4 +35,19 @@
     <string name="sleep_canceled">已取消定时关闭</string>
     <string name="sleep_on_fmt">定时关闭 %1$d 分钟</string>
     <string name="sleep_remaining">定时关闭剩余 %1$s</string>
+    <string name="playlists">歌单</string>
+    <string name="all_music">全部音乐</string>
+    <string name="new_playlist">＋ 新建歌单</string>
+    <string name="add_to_playlist">添加到歌单…</string>
+    <string name="remove_from_playlist">从当前歌单移除</string>
+    <string name="added_to_playlist">已加入歌单</string>
+    <string name="removed_from_playlist">已移出当前歌单</string>
+    <string name="no_playlist_yet">还没有自建歌单，先新建一个</string>
+    <string name="playlist_empty">该歌单还没有歌曲\n长按歌曲可添加到歌单</string>
+    <string name="playlist_name_hint">歌单名称</string>
+    <string name="playlist_name_empty">歌单名称不能为空</string>
+    <string name="playlist_created">已新建「%1$s」</string>
+    <string name="playlist_count">%1$d 首</string>
+    <string name="confirm">确定</string>
+    <string name="cancel">取消</string>
 </resources>

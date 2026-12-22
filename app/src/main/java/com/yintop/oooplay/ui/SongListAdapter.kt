@@ -22,6 +22,8 @@ class SongListAdapter(
         fun onArtistClick(song: Song)
         fun onSwipeTop(song: Song)
         fun onSwipeBottom(song: Song)
+        /** 长按歌曲行：弹出添加到歌单 / 移除菜单。 */
+        fun onSongLongClick(song: Song, anchor: android.view.View)
     }
 
     private val items = mutableListOf<Song>()
@@ -89,6 +91,11 @@ class SongListAdapter(
             binding.content.setOnClickListener {
                 val song = items.getOrNull(bindingAdapterPosition) ?: return@setOnClickListener
                 callback.onSongClick(song)
+            }
+            binding.content.setOnLongClickListener {
+                val song = items.getOrNull(bindingAdapterPosition) ?: return@setOnLongClickListener false
+                callback.onSongLongClick(song, binding.content)
+                true
             }
             binding.artistIcon.setOnClickListener {
                 val song = items.getOrNull(bindingAdapterPosition) ?: return@setOnClickListener

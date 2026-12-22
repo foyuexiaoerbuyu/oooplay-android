@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.Binder
 import android.os.IBinder
+import com.yintop.oooplay.data.PlaylistManager
 import com.yintop.oooplay.data.SongRepository
 
 /**
@@ -19,6 +20,8 @@ import com.yintop.oooplay.data.SongRepository
 class PlaybackService : Service() {
 
     lateinit var repo: SongRepository
+        private set
+    lateinit var playlistManager: PlaylistManager
         private set
     lateinit var engine: PlaybackEngine
         private set
@@ -40,6 +43,7 @@ class PlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         repo = SongRepository(this)
+        playlistManager = PlaylistManager(this)
         engine = PlaybackEngine(this, repo)
         notifier = PlaybackNotifier(this, engine)
 
