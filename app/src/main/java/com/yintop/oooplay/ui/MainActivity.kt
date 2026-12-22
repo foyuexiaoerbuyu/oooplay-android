@@ -256,9 +256,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 面板 / 搜索栏滑入滑出的位移量（dp 转 px）。 */
-    private val panelOffset by lazy { 24f * resources.displayMetrics.density }
+    private val panelOffset by lazy { 28f * resources.displayMetrics.density }
 
-    /** 淡入 + 平移展开：先置可见，再从 (dx, dy) 偏移归位。 */
+    /** 淡入 + 平移展开：先置可见，再从 (dx, dy) 偏移归位；两端缓动 + 硬件层保证顺滑。 */
     private fun fadeIn(view: View, dx: Float = 0f, dy: Float = 0f) {
         view.animate().cancel()
         view.visibility = View.VISIBLE
@@ -267,18 +267,20 @@ class MainActivity : AppCompatActivity() {
         view.translationY = dy
         view.animate()
             .alpha(1f).translationX(0f).translationY(0f)
-            .setDuration(240)
-            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .setDuration(300)
+            .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+            .withLayer()
             .start()
     }
 
-    /** 淡出 + 平移收起：动画结束后置为 GONE 并复位透明度。 */
+    /** 淡出 + 平移收起：动画结束后置为 GONE 并复位透明度；两端缓动 + 硬件层。 */
     private fun fadeOut(view: View, dx: Float = 0f, dy: Float = 0f) {
         view.animate().cancel()
         view.animate()
             .alpha(0f).translationX(dx).translationY(dy)
-            .setDuration(180)
-            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .setDuration(240)
+            .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+            .withLayer()
             .withEndAction {
                 view.visibility = View.GONE
                 view.alpha = 1f
