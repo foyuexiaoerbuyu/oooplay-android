@@ -89,9 +89,11 @@ class SongTouchCallback(
                 val song = activeSong
                 if (tracking && song != null && abs(dx) > threshold) {
                     if (dx < 0) onSwipeTop(song) else onSwipeBottom(song)
+                    c.translationX = 0f
                 } else {
                     rebound(c)
                 }
+                resetReveal()
                 reset()
             }
         }
@@ -131,6 +133,24 @@ class SongTouchCallback(
             val scale = 1f + ARROW_SCALE * progress
             it.scaleX = scale
             it.scaleY = scale
+        }
+    }
+
+    /** 清掉露出层底色与箭头：松手后条目恢复正常，不残留指示。 */
+    private fun resetReveal() {
+        revealLeft?.let { it.visibility = View.INVISIBLE; it.alpha = 0f }
+        revealRight?.let { it.visibility = View.INVISIBLE; it.alpha = 0f }
+        arrowLeft?.let {
+            it.imageAlpha = 0
+            it.translationX = 0f
+            it.scaleX = 1f
+            it.scaleY = 1f
+        }
+        arrowRight?.let {
+            it.imageAlpha = 0
+            it.translationX = 0f
+            it.scaleX = 1f
+            it.scaleY = 1f
         }
     }
 

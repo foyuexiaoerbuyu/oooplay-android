@@ -143,6 +143,22 @@ class SongListAdapter(
             } else {
                 binding.artistIcon.visibility = android.view.View.GONE
             }
+
+            // 复位滑动露出层：条目复用时不残留箭头、底色与内容偏移
+            binding.content.translationX = 0f
+            binding.revealLeft.visibility = android.view.View.INVISIBLE
+            binding.revealRight.visibility = android.view.View.INVISIBLE
+            binding.revealLeft.alpha = 0f
+            binding.revealRight.alpha = 0f
+            resetArrow(binding.arrowDown)
+            resetArrow(binding.arrowUp)
+        }
+
+        private fun resetArrow(arrow: android.widget.ImageView) {
+            arrow.imageAlpha = 0
+            arrow.translationX = 0f
+            arrow.scaleX = 1f
+            arrow.scaleY = 1f
         }
     }
 }
