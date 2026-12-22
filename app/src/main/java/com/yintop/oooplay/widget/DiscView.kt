@@ -69,6 +69,7 @@ class DiscView @JvmOverloads constructor(
         ringPaint.color = context.getColor(R.color.btn_dark)
         holePaint.color = context.getColor(R.color.btn_dark)
         progressPaint.color = context.getColor(R.color.accent)
+        progressPaint.style = Paint.Style.STROKE
         progressPaint.strokeCap = Paint.Cap.ROUND
         iconPaint.color = context.getColor(R.color.accent)
     }
@@ -137,8 +138,8 @@ class DiscView @JvmOverloads constructor(
         val holeR = r * 0.22f
         canvas.drawCircle(cx, cy, holeR, holePaint)
 
-        // 围绕中心播放按钮一圈的进度环：底环 + 进度弧（固定方向，从正上方起顺时针）
-        val progressR = holeR * 1.6f
+        // 围绕中心播放按钮一圈的环形进度：底环 + 进度弧（描边圆环，贴紧中心孔外缘，从正上方起顺时针）
+        val progressR = holeR + ringStroke * 1.5f
         ringPaint.strokeWidth = ringStroke
         canvas.drawCircle(cx, cy, progressR, ringPaint)
         if (durationSec > 0) {
