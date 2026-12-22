@@ -216,10 +216,13 @@ class MainActivity : AppCompatActivity() {
     // ---------- 左侧栏 ----------
 
     private fun bindSideBar() {
-        // 关于入口：切换左半屏关于面板显隐（与原作同屏分栏一致，不另起弹窗）
+        // 关于入口：切换左半屏关于面板显隐（与原作同屏分栏一致，不另起弹窗），带淡入 + 侧滑动画
         binding.btnInfo.setOnClickListener {
-            binding.aboutPanel.visibility =
-                if (binding.aboutPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            if (binding.aboutPanel.visibility == View.VISIBLE) {
+                fadeOut(binding.aboutPanel, dx = -panelOffset)
+            } else {
+                fadeIn(binding.aboutPanel, dx = -panelOffset)
+            }
         }
         binding.btnSearch.setOnClickListener { toggleSearch() }
         binding.btnMode.setOnClickListener {
@@ -250,6 +253,37 @@ class MainActivity : AppCompatActivity() {
         listOf(binding.btnFeedback, binding.btnShare, binding.btnMail).forEach {
             it.imageTintList = android.content.res.ColorStateList.valueOf(onDark)
         }
+    }
+
+    /** 面板 / 搜索栏滑入滑出的位移量（dp 转 px）。 */
+    private val panelOffset by lazy { 24f * resources.displayMetrics.density }
+
+    /** 淡入 + 平移展开：先置可见，再从 (dx, dy) 偏移归位。 */
+    private fun fadeIn(view: View, dx: Float = 0f, dy: Float = 0f) {
+        view.animate().cancel()
+        view.visibility = View.VISIBLE
+        view.alpha = 0f
+        view.translationX = dx
+        view.translationY = dy
+        view.animate()
+            .alpha(1f).translationX(0f).translationY(0f)
+            .setDuration(240)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .start()
+    }
+
+    /** 淡出 + 平移收起：动画结束后置为 GONE 并复位透明度。 */
+    private fun fadeOut(view: View, dx: Float = 0f, dy: Float = 0f) {
+        view.animate().cancel()
+        view.animate()
+            .alpha(0f).translationX(dx).translationY(dy)
+            .setDuration(180)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction {
+                view.visibility = View.GONE
+                view.alpha = 1f
+            }
+            .start()
     }
 
     private fun shareApp() {
@@ -465,13 +499,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openSearch() {
-        binding.searchBar.visibility = View.VISIBLE
+        fadeIn(binding.searchBar, dy = -panelOffset)
         binding.searchInput.requestFocus()
         updateSideBarTint()
     }
 
     private fun closeSearch() {
-        binding.searchBar.visibility = View.GONE
+        fadeOut(binding.searchBar, dy = -panelOffset)
         hideKeyboard()
         artistFilter = null
         query = ""
