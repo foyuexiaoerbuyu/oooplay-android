@@ -63,8 +63,9 @@ app/src/main/java/com/yintop/oooplay/
 ├── model/Song.kt                 # 歌曲数据模型
 ├── data/SongRepository.kt         # MediaStore 本地音乐加载（空库回退内置示例）
 ├── player/
-│   ├── PlaybackEngine.kt          # 播放状态机：进度/切歌/回退/规则判定/定时停止/音频焦点
-│   ├── PlaybackNotifier.kt        # MediaSession 状态/元数据 + 通知栏媒体控件
+│   ├── PlaybackEngine.kt          # 播放状态机：三态模式/进度/切歌/回退/规则判定/定时停止/音频焦点
+│   ├── PlaybackService.kt         # 前台播放服务：持有引擎/仓库/通知，播放才上前台
+│   ├── PlaybackNotifier.kt        # MediaSession 状态/元数据/模式同步 + 通知栏媒体控件
 │   └── PendingIntentHelper.kt     # PendingIntent 构造（兼容 minSdk 21）
 ├── ui/
 │   ├── SplashActivity.kt          # 启动页：品牌圆盘/标题入场 + 平滑过渡到主界面
@@ -87,8 +88,12 @@ app/src/main/java/com/yintop/oooplay/
 - **排序持久化**：左滑置顶 / 右滑置底后的歌曲 id 顺序写入 SharedPreferences；下次启动时套用保存顺序，新加入设备的歌曲仍排在最前，已从设备删除的歌曲自动剔除。兜底示例曲库不保存排序。
 - **专辑封面**：查询 `MediaStore.Audio.Albums` 取得封面路径，`CoverLoader` 后台采样解码，两级缓存——内存 LruCache 优先，其次应用磁盘缓存目录（`cacheDir/covers`，JPEG 落盘），最后回源 MediaStore；圆盘居中裁剪绘制真实封面，无封面或解码失败时回退色相径向渐变占位。
 - **音频焦点**：真实播放前请求 `AUDIOFOCUS_GAIN`；长时间丢失暂停并释放焦点，短暂丢失（来电）挂起、恢复后续播，可闪避场景压低音量；手动暂停 / 退出释放焦点。
-- **通知栏媒体控件**：`PlaybackNotifier` 维护 `MediaSessionCompat`，上报播放状态、标题/演唱者/专辑/时长/封面与进度；通知提供上一首 / 播放暂停 / 下一首按钮，动作经内部广播转发到引擎，并兼容蓝牙耳机线控按键。Android 13+ 运行时申请通知权限。
-- **圆盘进度环**：圆盘外圈固定方向绘制播放进度弧（封面自转、进度环不随转），进度随播放实时刷新。
+- **通知栏媒体控件**：`PlaybackNotifier` 维护 `MediaSessionCompat`，上报播放状态、标题/演唱者/专辑/时长/封面、进度与当前三态模式；通知提供上一首 / 播放暂停 / 下一首按钮，动作经内部广播转发到引擎，并兼容蓝牙耳机线控按键。Android 13+ 运行时申请通知权限。
+- **播放模式**：侧边栏单按钮循环切换 **顺序播放 → 单曲循环 → 随机播放**，图标与着色随状态更新，切换时 Toast 提示；会话层同步洗牌 / 循环模式。
+- **后台播放服务**：`PlaybackService` 持有引擎、仓库与通知，仅在真正开始播放时以前台服务保活（`mediaPlayback` 类型），暂停后降为普通通知；退出界面播放不中断。
+- **曲库自动刷新**：注册 `MediaStore` 内容观察者，设备增删音乐后后台重载并刷新列表、计数与空态；排序持久化仅保留现存曲目，清除已删曲目残留 id。
+- **播放健壮性**：耳机 / 蓝牙拔出（`AUDIO_BECOMING_NOISY`）自动暂停；解码失败的曲目自动跳下一首并 Toast 提示；封面磁盘缓存超上限按最旧清理。
+- **圆盘进度环**：环形进度条围绕中心播放/暂停按钮一圈（封面自转、进度环不随转），从正上方起顺时针绘制，进度随播放实时刷新。
 - **关于面板**：与原作一致采用主界面左半屏同屏分栏（不另起二级页面/弹窗）：左栏圆盘播放键、`OooPlay` 标题、版本号、日夜开关、反馈·分享·邮件三个圆钮与版权；点侧边栏信息图标可切换左栏显隐。
 - **圆盘叠压**：CD 圆盘作为右栏顶层视图偏左摆放，约三分之一直径跨压在侧边栏右缘与列表交界处，抬高层级消除侧边栏视觉断层；上一首 / 下一首仍排在底部条右侧。
 
@@ -108,4 +113,4 @@ app/src/main/java/com/yintop/oooplay/
 
 - Kotlin · 原生 Android（View Binding）
 - minSdk 21 / targetSdk 33，JDK 11
-- MediaPlayer 播放 · MediaStore 曲库 · MediaSessionCompat 通知栏媒体控件 · SharedPreferences 排序持久化 · LruCache + 磁盘封面缓存
+- MediaPlayer 播放 · MediaStore 曲库 · 前台播放服务 · MediaSessionCompat 通知栏媒体控件 · SharedPreferences 排序持久化 · LruCache + 磁盘封面缓存

@@ -73,6 +73,8 @@ class SongRepository(
         songs.clear()
         songs.addAll(applySavedOrder(fresh))
         artistCountCache = null
+        // 用现存曲目顺序重写本地排序，清除已删除曲目的残留 id
+        persistOrder()
     }
 
     private fun registerObserver() {

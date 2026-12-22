@@ -407,6 +407,7 @@ class MainActivity : AppCompatActivity() {
             binding.btnSleep.tooltipText = getString(R.string.sleep_remaining, text)
         }
         override fun onQueueEnded() = toast(R.string.queue_ended)
+        override fun onTrackSkipped(song: Song?) = toast(R.string.track_skipped)
     }
 
     /** 刷新 MediaSession 状态与通知栏控件。 */

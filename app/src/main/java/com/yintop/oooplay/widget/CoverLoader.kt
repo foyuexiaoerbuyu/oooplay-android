@@ -56,9 +56,19 @@ class CoverLoader(
         val file = diskFile(path) ?: return
         try {
             FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+            trimDiskCache()
         } catch (e: Exception) {
             // 磁盘写入失败不影响内存缓存
         }
+    }
+
+    /** 磁盘封面超上限时按最后修改时间清理最旧的一批。 */
+    private fun trimDiskCache() {
+        val files = diskDir.listFiles() ?: return
+        if (files.size <= MAX_DISK_FILES) return
+        files.sortedBy { it.lastModified() }
+            .take(files.size - MAX_DISK_FILES)
+            .forEach { it.delete() }
     }
 
     private fun diskFile(path: String): File? {
@@ -96,6 +106,7 @@ class CoverLoader(
 
     companion object {
         private const val DISK_DIR = "covers"
+        private const val MAX_DISK_FILES = 128
         private val MAX_CACHE_KB = (Runtime.getRuntime().maxMemory() / 1024 / 8).toInt()
     }
 }

@@ -40,6 +40,8 @@ class PlaybackEngine(
         fun onSleepTick(remainingSec: Int) {}
         /** 顺序播放到列表末尾并停止。 */
         fun onQueueEnded() {}
+        /** 曲目解码失败被自动跳过。 */
+        fun onTrackSkipped(song: Song?) {}
     }
 
     private val listeners = mutableListOf<Listener>()
@@ -293,6 +295,8 @@ class PlaybackEngine(
 
     /** 解码失败：跳过当前坏曲，单曲模式下也不再重播坏曲。 */
     private fun onPlayerError() {
+        val bad = current
+        listeners.forEach { it.onTrackSkipped(bad) }
         when (mode) {
             PlayMode.SHUFFLE -> pickShuffle()
             else -> step(forward = true, auto = true)
