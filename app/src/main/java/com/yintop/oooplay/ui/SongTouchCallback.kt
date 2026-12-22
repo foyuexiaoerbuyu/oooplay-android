@@ -27,8 +27,9 @@ class SongTouchCallback(
 
     private val touchSlop = ViewConfiguration.get(recyclerView.context).scaledTouchSlop
     private val density = recyclerView.resources.displayMetrics.density
-    private val threshold = 120 * density
-    private val maxFollow = 140 * density
+    private val screenWidth = recyclerView.resources.displayMetrics.widthPixels.toFloat()
+    private val threshold = screenWidth * 0.18f
+    private val maxFollow = screenWidth * 0.22f
 
     private var content: View? = null
     private var revealLeft: View? = null

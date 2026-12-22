@@ -14,7 +14,8 @@
         android:orientation="vertical"
         android:gravity="center"
         android:background="@color/bg_root"
-        android:padding="16dp">
+        android:padding="16dp"
+        android:visibility="gone">
 
         <FrameLayout
             android:id="@+id/aboutDisc"
@@ -108,9 +109,19 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/tvSleepRemaining"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
+            android:layout_marginTop="16dp"
+            android:textColor="@color/accent"
+            android:textSize="13dp"
+            android:singleLine="true"
+            android:visibility="gone" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
             android:text="@string/copyright"
             android:textColor="@color/text_sub"
             android:textSize="11dp" />
@@ -143,26 +154,25 @@
                     android:id="@+id/btnInfo"
                     style="@style/SideBarButton"
                     android:src="@drawable/ic_info"
+                    android:tooltipText="@string/about"
                     android:contentDescription="@string/about" />
                 <ImageButton
                     android:id="@+id/btnSearch"
                     style="@style/SideBarButton"
                     android:src="@drawable/ic_search"
+                    android:tooltipText="@string/search_hint"
                     android:contentDescription="@string/search_hint" />
                 <ImageButton
-                    android:id="@+id/btnShuffle"
+                    android:id="@+id/btnMode"
                     style="@style/SideBarButton"
-                    android:src="@drawable/ic_shuffle"
-                    android:contentDescription="@string/shuffle" />
-                <ImageButton
-                    android:id="@+id/btnRepeat"
-                    style="@style/SideBarButton"
-                    android:src="@drawable/ic_repeat"
-                    android:contentDescription="@string/repeat" />
+                    android:src="@drawable/ic_order"
+                    android:tooltipText="@string/mode_normal"
+                    android:contentDescription="@string/mode_normal" />
                 <ImageButton
                     android:id="@+id/btnSleep"
                     style="@style/SideBarButton"
                     android:src="@drawable/ic_alarm"
+                    android:tooltipText="@string/sleep"
                     android:contentDescription="@string/sleep" />
                 <ImageButton
                     android:id="@+id/btnAirPlay"
@@ -241,18 +251,38 @@
                         android:layout_height="match_parent"
                         android:clipToPadding="false" />
 
-                    <TextView
-                        android:id="@+id/emptyView"
+                    <LinearLayout
+                        android:id="@+id/emptyContainer"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_gravity="center"
+                        android:orientation="vertical"
                         android:gravity="center"
-                        android:padding="24dp"
-                        android:textColor="@color/text_sub"
-                        android:textSize="15dp"
-                        android:lineSpacingExtra="6dp"
-                        android:visibility="gone"
-                        android:text="@string/empty_state" />
+                        android:padding="24dp">
+
+                        <TextView
+                            android:id="@+id/emptyView"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:textColor="@color/text_sub"
+                            android:textSize="15dp"
+                            android:lineSpacingExtra="6dp"
+                            android:visibility="gone"
+                            android:text="@string/empty_state" />
+
+                        <Button
+                            android:id="@+id/btnPermissionSettings"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:textColor="@color/accent"
+                            android:text="@string/permission_settings_action"
+                            android:visibility="gone" />
+                    </LinearLayout>
                 </FrameLayout>
 
                 <!-- 底部控制条：左侧留给跨压圆盘，右侧上一首 / 下一首 -->

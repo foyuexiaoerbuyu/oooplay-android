@@ -1,7 +1,10 @@
 package com.yintop.oooplay.data
 
+import android.database.ContentObserver
 import android.content.ContentResolver
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import com.yintop.oooplay.model.Song
 import kotlin.concurrent.thread
@@ -26,24 +29,58 @@ class SongRepository(
     /** 当前可重排的歌曲列表。 */
     val songs: MutableList<Song> = mutableListOf()
 
-    /** 演唱者 -> 歌曲数量（>1 才显示行尾演唱者图标）。 */
+    /** 演唱者 -> 歌曲数量（>1 才显示行尾演唱者图标）；结果缓存，曲库重载后失效。 */
+    private var artistCountCache: Map<String, Int>? = null
     val artistCount: Map<String, Int>
-        get() = songs.groupingBy { it.artist }.eachCount()
+        get() = artistCountCache ?: songs.groupingBy { it.artist }.eachCount()
+            .also { artistCountCache = it }
 
     /** 是否使用了内置兜底示例曲库（设备无本地音乐时）。 */
     var isFallback: Boolean = false
         private set
 
+    /** 曲库内容变化后主线程回调（供界面刷新）。 */
+    var onLibraryChanged: (() -> Unit)? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var observerRegistered = false
+
+    private val mediaObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean) = reload()
+    }
+
     /** 后台加载本地音乐，完成后在主线程回调 [onLoaded]。 */
     fun load(onLoaded: () -> Unit) {
+        registerObserver()
         thread {
-            val deviceSongs = queryDeviceSongs()
-            val fresh = if (deviceSongs.isNotEmpty()) deviceSongs else fallbackSongs()
-            isFallback = deviceSongs.isEmpty()
-            songs.clear()
-            songs.addAll(applySavedOrder(fresh))
-            android.os.Handler(android.os.Looper.getMainLooper()).post(onLoaded)
+            reloadSongs()
+            mainHandler.post(onLoaded)
         }
+    }
+
+    /** 媒体库变化：后台重载并主线程通知界面。 */
+    private fun reload() {
+        thread {
+            reloadSongs()
+            mainHandler.post { onLibraryChanged?.invoke() }
+        }
+    }
+
+    private fun reloadSongs() {
+        val deviceSongs = queryDeviceSongs()
+        val fresh = if (deviceSongs.isNotEmpty()) deviceSongs else fallbackSongs()
+        isFallback = deviceSongs.isEmpty()
+        songs.clear()
+        songs.addAll(applySavedOrder(fresh))
+        artistCountCache = null
+    }
+
+    private fun registerObserver() {
+        if (observerRegistered) return
+        observerRegistered = true
+        resolver.registerContentObserver(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, mediaObserver
+        )
     }
 
     /**
@@ -176,16 +213,20 @@ class SongRepository(
      * 搜索 / 演唱者筛选后的可见列表。排序仍与全量列表一致（全局生效）。
      */
     fun filtered(query: String, artistFilter: String?): List<Song> {
-        val q = query.trim()
+        val q = norm(query)
         return songs.filter { song ->
-            val byArtist = artistFilter == null || song.artist == artistFilter
+            val byArtist = artistFilter == null || norm(song.artist) == norm(artistFilter)
             val byQuery = q.isEmpty() ||
-                song.title.contains(q, true) ||
-                song.album.contains(q, true) ||
-                song.artist.contains(q, true)
+                norm(song.title).contains(q) ||
+                norm(song.album).contains(q) ||
+                norm(song.artist).contains(q)
             byArtist && byQuery
         }
     }
+
+    /** 搜索归一：小写并去掉空格、括号与常见分隔符，避免写法差异漏匹配。 */
+    private fun norm(s: String?): String =
+        s?.lowercase()?.replace(Regex("[\\s\\[\\]()（）\\-_·.]"), "").orEmpty()
 
     /**
      * 随机播放候选：曲库 10 首以上排除最底部 1 首，20 首以上排除 2 首，

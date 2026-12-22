@@ -24,6 +24,8 @@ import kotlin.random.Random
  * 内置兜底示例曲库没有真实音频文件（audioUri 为 null），此时退化为模拟进度推进，
  * 便于在空设备上演示交互；设备本地音乐走 MediaPlayer 真实播放。
  */
+enum class PlayMode { NORMAL, REPEAT_ONE, SHUFFLE }
+
 class PlaybackEngine(
     private val context: Context,
     private val repo: SongRepository,
@@ -32,9 +34,12 @@ class PlaybackEngine(
         fun onSongChanged(song: Song?) {}
         fun onPlayStateChanged(isPlaying: Boolean) {}
         fun onProgressChanged(progressSec: Int, durationSec: Int) {}
-        fun onShuffleChanged(on: Boolean) {}
-        fun onRepeatChanged(on: Boolean) {}
+        fun onModeChanged(mode: PlayMode) {}
         fun onSleepChanged(minutes: Int?) {}
+        /** 定时关闭倒计时每秒回调剩余秒数。 */
+        fun onSleepTick(remainingSec: Int) {}
+        /** 顺序播放到列表末尾并停止。 */
+        fun onQueueEnded() {}
     }
 
     private val listeners = mutableListOf<Listener>()
@@ -54,27 +59,32 @@ class PlaybackEngine(
     var durationSec = 0
         private set
 
-    var shuffle = false
-        private set
-    var repeatOne = false
+    var mode: PlayMode = PlayMode.NORMAL
         private set
     var sleepMinutes: Int? = null
         private set
+
+    /** 定时关闭触发时刻（elapsedRealtime 毫秒）。 */
+    private var sleepEndAtMs = 0L
+    private var sleepTickRunnable: Runnable? = null
+
+    /** 定时关闭剩余秒数；未开启时为 0。 */
+    val sleepRemainingSec: Int
+        get() = if (sleepMinutes == null) 0
+        else ((sleepEndAtMs - android.os.SystemClock.elapsedRealtime()) / 1000)
+            .coerceAtLeast(0).toInt()
 
     /** 当前曲目是否退化为模拟推进（无真实音频 Uri 或 MediaPlayer 出错）。 */
     private var useMock = false
     /** 切歌/回退时需要在 prepare 完成后定位到的位置（毫秒）。 */
     private var pendingSeekMs = 0L
 
-    /** 播放队列快照（id 顺序），独立于展示列表的重排。 */
-    private var queueIds: List<Long> = emptyList()
-    private var queueIndex = -1
+    /** 近期播放历史（id），随机时排除，避免连续重复。 */
+    private val recentIds = mutableListOf<Long>()
 
     /** 最近一次手动切歌前的断点，用于 5 秒内误操作回退。 */
     private var undo: UndoEntry? = null
     private var lastManualSwitchMs = 0L
-
-    private var sleepRunnable: Runnable? = null
 
     /** 音频焦点变更：长时间丢失暂停并释放；短暂丢失（来电）挂起后可恢复；可闪避时降低音量。 */
     private val focusListener = AudioManager.OnAudioFocusChangeListener { focus ->
@@ -126,15 +136,8 @@ class PlaybackEngine(
     fun addListener(l: Listener) { listeners.add(l) }
     fun removeListener(l: Listener) { listeners.remove(l) }
 
-    /** 以当前全量列表建立播放队列快照。 */
-    private fun rebuildQueue() {
-        queueIds = repo.songs.map { it.id }
-        queueIndex = queueIds.indexOf(current?.id ?: -1)
-    }
-
     fun play(song: Song, fromUser: Boolean = true) {
         if (fromUser) recordUndoIfNeeded()
-        rebuildQueue()
         startSong(song, fromUser = fromUser, positionSec = 0)
     }
 
@@ -170,70 +173,93 @@ class PlaybackEngine(
     /** 手动下一首。 */
     fun next() {
         recordUndoIfNeeded()
-        when {
-            repeatOne -> replayCurrent()
-            shuffle -> pickShuffle()
-            else -> step(forward = true)
+        when (mode) {
+            PlayMode.REPEAT_ONE -> replayCurrent()
+            PlayMode.SHUFFLE -> pickShuffle()
+            PlayMode.NORMAL -> step(forward = true)
         }
         lastManualSwitchMs = System.currentTimeMillis()
     }
 
     /** 手动上一首，按原作规则判定。 */
     fun prev() {
-        val dur = current?.durationSec ?: 0
-        // 规则 6：最后 25 秒内按上一首 → 重播当前。
-        if (dur - progressSec <= REPLAY_WINDOW_SEC && current != null) {
-            replayCurrent()
-            return
-        }
-        // 规则 5：5 秒内误操作，回到原歌曲并从断点续播。
+        // 规则 5：5 秒内误操作，优先回到原歌曲并从断点续播。
         val u = undo
         if (u != null && System.currentTimeMillis() - lastManualSwitchMs <= UNDO_WINDOW_MS) {
             val song = repo.byId(u.songId)
             if (song != null) {
                 undo = null
-                rebuildQueue()
                 startSong(song, fromUser = true, positionSec = u.positionSec)
                 return
             }
+        }
+        // 规则 6：停留较久、最后 25 秒内按上一首 → 重播当前。
+        val dur = current?.durationSec ?: 0
+        if (dur - progressSec <= REPLAY_WINDOW_SEC && current != null) {
+            replayCurrent()
+            return
         }
         step(forward = false)
         lastManualSwitchMs = System.currentTimeMillis()
     }
 
-    /** 长按快进 / 快退。 */
+    /** 长按快进 / 快退。真实模式进度交给轮询对齐，避免手动改值造成短暂回跳。 */
     fun seekBy(deltaSec: Int) {
         val dur = current?.durationSec ?: return
         val target = (progressSec + deltaSec).coerceIn(0, dur)
-        progressSec = target
-        if (!useMock) mediaPlayer?.seekTo(target * 1000)
+        if (useMock) {
+            progressSec = target
+        } else {
+            mediaPlayer?.seekTo(target * 1000)
+        }
         emitProgress(target, dur)
     }
 
-    fun toggleShuffle() {
-        shuffle = !shuffle
-        listeners.forEach { it.onShuffleChanged(shuffle) }
+    /** 模式循环：顺序 → 单曲循环 → 随机 → 顺序。 */
+    fun cycleMode() {
+        mode = when (mode) {
+            PlayMode.NORMAL -> PlayMode.REPEAT_ONE
+            PlayMode.REPEAT_ONE -> PlayMode.SHUFFLE
+            PlayMode.SHUFFLE -> PlayMode.NORMAL
+        }
+        listeners.forEach { it.onModeChanged(mode) }
     }
 
-    fun toggleRepeat() {
-        repeatOne = !repeatOne
-        listeners.forEach { it.onRepeatChanged(repeatOne) }
-    }
-
-    /** 定时关闭：关 → 30 分钟 → 60 分钟 → 关。 */
+    /** 定时关闭循环：关闭 → 30 → 45 → 60 → 关闭。 */
     fun cycleSleep() {
-        clearSleep()
-        sleepMinutes = when (sleepMinutes) {
-            null -> 30
-            30 -> 60
+        val next = when (sleepMinutes) {
+            null -> SLEEP_OPTIONS[0]
+            SLEEP_OPTIONS[0] -> SLEEP_OPTIONS[1]
+            SLEEP_OPTIONS[1] -> SLEEP_OPTIONS[2]
             else -> null
         }
-        sleepMinutes?.let { minutes ->
-            val r = Runnable { pause() }
-            sleepRunnable = r
-            handler.postDelayed(r, minutes * 60_000L)
-        }
+        applySleep(next)
         listeners.forEach { it.onSleepChanged(sleepMinutes) }
+    }
+
+    private fun applySleep(minutes: Int?) {
+        clearSleep()
+        sleepMinutes = minutes ?: return
+        sleepEndAtMs = android.os.SystemClock.elapsedRealtime() + minutes * 60_000L
+        val r = object : Runnable {
+            override fun run() {
+                val remaining = sleepRemainingSec
+                if (remaining <= 0) {
+                    onSleepTimeout()
+                    return
+                }
+                listeners.forEach { it.onSleepTick(remaining) }
+                handler.postDelayed(this, SLEEP_TICK_MS)
+            }
+        }
+        sleepTickRunnable = r
+        handler.postDelayed(r, SLEEP_TICK_MS)
+    }
+
+    private fun onSleepTimeout() {
+        clearSleep()
+        pause()
+        listeners.forEach { it.onSleepChanged(null) }
     }
 
     fun release() {
@@ -258,23 +284,39 @@ class PlaybackEngine(
     }
 
     private fun onTrackEnded() {
-        when {
-            repeatOne -> replayCurrent()          // 规则 8：单曲循环优先
-            shuffle -> pickShuffle()
+        when (mode) {
+            PlayMode.REPEAT_ONE -> replayCurrent()          // 规则 8：单曲循环优先
+            PlayMode.SHUFFLE -> pickShuffle()
+            PlayMode.NORMAL -> step(forward = true, auto = true)
+        }
+    }
+
+    /** 解码失败：跳过当前坏曲，单曲模式下也不再重播坏曲。 */
+    private fun onPlayerError() {
+        when (mode) {
+            PlayMode.SHUFFLE -> pickShuffle()
             else -> step(forward = true, auto = true)
         }
     }
 
     private fun step(forward: Boolean, auto: Boolean = false) {
-        if (queueIds.isEmpty()) rebuildQueue()
-        val target = if (forward) queueIndex + 1 else queueIndex - 1
-        if (target < 0 || target > queueIds.lastIndex) {
-            if (forward) { pause(); return }
-            replayCurrent()
+        val list = repo.songs
+        if (list.isEmpty()) return
+        val idx = list.indexOfFirst { it.id == current?.id }
+        val target = when {
+            idx < 0 -> if (forward) 0 else list.lastIndex
+            else -> if (forward) idx + 1 else idx - 1
+        }
+        if (target !in list.indices) {
+            if (forward) {
+                pause()
+                listeners.forEach { it.onQueueEnded() }
+            } else {
+                replayCurrent()
+            }
             return
         }
-        queueIndex = target
-        val song = repo.byId(queueIds[queueIndex]) ?: return
+        val song = list[target]
         startSong(song, fromUser = false, positionSec = 0)
         if (!auto) recordUndoIfNeeded()
     }
@@ -285,19 +327,25 @@ class PlaybackEngine(
     }
 
     private fun pickShuffle() {
-        val candidates = repo.shuffleCandidates().map { it.id }.toMutableList()
+        var candidates = repo.shuffleCandidates().map { it.id }.toMutableList()
         candidates.remove(current?.id)
-        if (candidates.isEmpty()) { replayCurrent(); return }
+        candidates.removeAll(recentIds)
+        if (candidates.isEmpty()) {
+            // 历史排除后无候选：清空历史再从全量候选里选
+            recentIds.clear()
+            candidates = repo.shuffleCandidates().map { it.id }.toMutableList()
+            candidates.remove(current?.id)
+        }
+        if (candidates.isEmpty()) { step(forward = true, auto = true); return }
         val id = candidates[Random.nextInt(candidates.size)]
         val song = repo.byId(id) ?: return
-        rebuildQueue()
         startSong(song, fromUser = false, positionSec = 0)
     }
 
     /** 装载并播放指定歌曲，可从 [positionSec] 处续播。 */
     private fun startSong(song: Song, fromUser: Boolean, positionSec: Int) {
         current = song
-        queueIndex = queueIds.indexOf(song.id)
+        pushRecent(song.id)
         progressSec = positionSec
         durationSec = song.durationSec
         pendingSeekMs = positionSec.toLong() * 1000L
@@ -318,8 +366,7 @@ class PlaybackEngine(
                 }
                 mp.setOnCompletionListener { onTrackEnded() }
                 mp.setOnErrorListener { _, _, _ ->
-                    useMock = true
-                    startMock()
+                    onPlayerError()
                     true
                 }
                 mp.prepareAsync()
@@ -353,14 +400,21 @@ class PlaybackEngine(
         undo = UndoEntry(c.id, progressSec)
     }
 
+    private fun pushRecent(id: Long) {
+        recentIds.remove(id)
+        recentIds.add(id)
+        if (recentIds.size > RECENT_LIMIT) recentIds.removeAt(0)
+    }
+
     private fun releasePlayer() {
         mediaPlayer?.release()
         mediaPlayer = null
     }
 
     private fun clearSleep() {
-        sleepRunnable?.let { handler.removeCallbacks(it) }
-        sleepRunnable = null
+        sleepTickRunnable?.let { handler.removeCallbacks(it) }
+        sleepTickRunnable = null
+        sleepEndAtMs = 0
         sleepMinutes = null
     }
 
@@ -380,5 +434,8 @@ class PlaybackEngine(
         private const val UNDO_WINDOW_MS = 5_000L      // 规则 5：5 秒内误操作回退
         private const val REPLAY_WINDOW_SEC = 25        // 规则 6：最后 25 秒重播当前
         private const val DUCK_VOLUME = 0.2f            // 可闪避时的压低音量
+        private const val RECENT_LIMIT = 8              // 随机排除的近期历史条数
+        private val SLEEP_OPTIONS = listOf(30, 45, 60) // 定时关闭档位（分钟）
+        private const val SLEEP_TICK_MS = 1_000L       // 倒计时刷新间隔
     }
 }

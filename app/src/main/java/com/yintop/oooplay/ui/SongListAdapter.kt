@@ -36,9 +36,17 @@ class SongListAdapter(
     fun submit(list: List<Song>, query: String, artistFilter: String?) {
         activeQuery = query
         activeArtistFilter = artistFilter
+        val diff = androidx.recyclerview.widget.DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize() = items.size
+            override fun getNewListSize() = list.size
+            override fun areItemsTheSame(oldPos: Int, newPos: Int) =
+                items[oldPos].id == list[newPos].id
+            override fun areContentsTheSame(oldPos: Int, newPos: Int) =
+                items[oldPos] == list[newPos]
+        })
         items.clear()
         items.addAll(list)
-        notifyDataSetChanged()
+        diff.dispatchUpdatesTo(this)
     }
 
     fun setCurrent(id: Long?) {
@@ -99,6 +107,10 @@ class SongListAdapter(
             binding.stateIcon.setImageResource(
                 if (playing) com.yintop.oooplay.R.drawable.ic_pause
                 else com.yintop.oooplay.R.drawable.ic_play
+            )
+            // 当前行背景随日夜反色，行首图标同色反相
+            binding.stateIcon.imageTintList = android.content.res.ColorStateList.valueOf(
+                itemView.context.getColor(com.yintop.oooplay.R.color.text_on_dark)
             )
 
             // 搜索态匹配高亮（复刻原作橙色歌名 / 副标题）

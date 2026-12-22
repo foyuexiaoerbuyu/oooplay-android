@@ -19,10 +19,10 @@ import com.yintop.oooplay.R
 import kotlin.math.hypot
 
 /**
- * CD 圆盘：封面 + 中央播放 / 暂停键 + 外圈播放进度环。
+ * CD 圆盘：封面 + 中央播放 / 暂停键 + 围绕中心按钮一圈的进度环。
  *
  * - 播放中封面匀速旋转（进度环、中心孔、图标保持固定方向）；
- * - 外圈进度环按播放进度绘制；
+ * - 进度环围绕中心播放按钮一圈，按播放进度绘制；
  * - 点按圆盘中心 → 播放 / 暂停；点按边缘 → 列表回滚定位；长按 → 搜索歌词。
  */
 class DiscView @JvmOverloads constructor(
@@ -54,8 +54,12 @@ class DiscView @JvmOverloads constructor(
 
     private var spin: ValueAnimator? = null
     private var coverRotation = 0f
+    private var downX = 0f
+    private var downY = 0f
+    private val touchSlop by lazy { android.view.ViewConfiguration.get(context).scaledTouchSlop }
     private val longPressRunnable = Runnable {
         longPressFired = true
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         listener?.onLongPress()
     }
 
@@ -124,25 +128,28 @@ class DiscView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, r, coverPaint)
         canvas.restore()
 
-        // 外圈底环（固定方向）
+        // 外圈唱片轮廓细边（固定方向）
         ringPaint.style = Paint.Style.STROKE
         ringPaint.strokeWidth = ringStroke
         canvas.drawCircle(cx, cy, r, ringPaint)
-
-        // 播放进度弧（固定方向，从正上方起顺时针）
-        if (durationSec > 0) {
-            val fraction = progressSec.toFloat() / durationSec
-            progressPaint.strokeWidth = ringStroke
-            arcRect.set(cx - r, cy - r, cx + r, cy + r)
-            canvas.drawArc(arcRect, -90f, fraction * 360f, false, progressPaint)
-        }
 
         // 中心孔
         val holeR = r * 0.22f
         canvas.drawCircle(cx, cy, holeR, holePaint)
 
-        // 中央播放 / 暂停图标
-        iconPaint.color = context.getColor(R.color.text_on_dark)
+        // 围绕中心播放按钮一圈的进度环：底环 + 进度弧（固定方向，从正上方起顺时针）
+        val progressR = holeR * 1.6f
+        ringPaint.strokeWidth = ringStroke
+        canvas.drawCircle(cx, cy, progressR, ringPaint)
+        if (durationSec > 0) {
+            val fraction = progressSec.toFloat() / durationSec
+            progressPaint.strokeWidth = ringStroke
+            arcRect.set(cx - progressR, cy - progressR, cx + progressR, cy + progressR)
+            canvas.drawArc(arcRect, -90f, fraction * 360f, false, progressPaint)
+        }
+
+        // 中央播放 / 暂停图标（深底孔内固定浅色，避免夜间反色后不可见）
+        iconPaint.color = context.getColor(R.color.hole_icon)
         val iconR = holeR * 0.9f
         if (isPlaying) {
             val barW = iconR * 0.35f
@@ -204,8 +211,16 @@ class DiscView @JvmOverloads constructor(
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
                 longPressFired = false
+                downX = event.x
+                downY = event.y
                 postDelayed(longPressRunnable, LONG_PRESS_MS)
                 return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                // 手指拖动超过滑动阈值：取消长按，避免拖动圆盘时误触发搜歌词
+                if (hypot(event.x - downX, event.y - downY) > touchSlop) {
+                    removeCallbacks(longPressRunnable)
+                }
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPressRunnable)

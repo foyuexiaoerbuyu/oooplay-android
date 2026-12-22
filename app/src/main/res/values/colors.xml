@@ -8,6 +8,8 @@
     <color name="text_title">#3B322A</color>
     <color name="text_sub">#8D8070</color>
     <color name="text_on_dark">#F2ECE1</color>
+    <!-- 中心孔深底上的图标，日夜均用浅色，不随夜间反色 -->
+    <color name="hole_icon">#F2ECE1</color>
     <color name="accent">#E8833A</color>
     <color name="btn_dark">#4B4138</color>
     <color name="icon_idle">#6B5D4E</color>

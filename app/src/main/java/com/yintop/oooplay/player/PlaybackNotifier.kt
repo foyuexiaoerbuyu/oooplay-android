@@ -15,6 +15,7 @@ import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
 import com.yintop.oooplay.R
 import com.yintop.oooplay.model.Song
+import com.yintop.oooplay.player.PlayMode
 import com.yintop.oooplay.ui.MainActivity
 
 /**
@@ -32,6 +33,8 @@ class PlaybackNotifier(
     private val notificationManager =
         appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val session = MediaSessionCompat(appContext, "OooPlay")
+
+    private var lastNotification: Notification? = null
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, intent: Intent?) {
@@ -76,6 +79,18 @@ class PlaybackNotifier(
             .build()
         session.setMetadata(metadata)
 
+        // 同步当前播放模式到会话，供锁屏 / 线控展示
+        session.setShuffleMode(
+            if (engine.mode == PlayMode.SHUFFLE) MediaSessionCompat.SHUFFLE_MODE_ALL
+            else MediaSessionCompat.SHUFFLE_MODE_NONE
+        )
+        session.setRepeatMode(
+            when (engine.mode) {
+                PlayMode.REPEAT_ONE -> MediaSessionCompat.REPEAT_MODE_ONE
+                else -> MediaSessionCompat.REPEAT_MODE_NONE
+            }
+        )
+
         val state = PlaybackStateCompat.Builder()
             .setState(
                 if (isPlaying) PlaybackStateCompat.STATE_PLAYING
@@ -94,8 +109,12 @@ class PlaybackNotifier(
             .build()
         session.setPlaybackState(state)
 
-        notificationManager.notify(NOTIF_ID, buildNotification(song, isPlaying, cover))
+        lastNotification = buildNotification(song, isPlaying, cover)
+        notificationManager.notify(NOTIF_ID, lastNotification!!)
     }
+
+    /** 最近一次构建的通知，供服务上前台使用。 */
+    fun currentNotification(): Notification? = lastNotification
 
     /** 收起通知并释放会话。 */
     fun hide() {
@@ -137,6 +156,11 @@ class PlaybackNotifier(
             .addAction(prev)
             .addAction(toggle)
             .addAction(next)
+            .setStyle(
+                androidx.media.app.NotificationCompat.MediaStyle()
+                    .setMediaSession(session.sessionToken)
+                    .setShowActionsInCompactView(0, 1, 2)
+            )
             .build()
     }
 
