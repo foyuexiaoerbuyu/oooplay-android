@@ -2,6 +2,7 @@ package com.yintop.oooplay.ui
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.yintop.oooplay.data.SongRepository
 import com.yintop.oooplay.databinding.RowSongBinding
@@ -36,7 +37,7 @@ class SongListAdapter(
     fun submit(list: List<Song>, query: String, artistFilter: String?) {
         activeQuery = query
         activeArtistFilter = artistFilter
-        val diff = androidx.recyclerview.widget.DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize() = items.size
             override fun getNewListSize() = list.size
             override fun areItemsTheSame(oldPos: Int, newPos: Int) =

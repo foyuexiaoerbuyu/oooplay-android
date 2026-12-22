@@ -79,15 +79,12 @@ class PlaybackNotifier(
             .build()
         session.setMetadata(metadata)
 
-        // 同步当前播放模式到会话，供锁屏 / 线控展示
-        session.setShuffleMode(
-            if (engine.mode == PlayMode.SHUFFLE) MediaSessionCompat.SHUFFLE_MODE_ALL
-            else MediaSessionCompat.SHUFFLE_MODE_NONE
-        )
+        // 同步当前播放模式到会话，供锁屏 / 线控展示（0=关闭, 1=全部/单曲）
+        session.setShuffleMode(if (engine.mode == PlayMode.SHUFFLE) 1 else 0)
         session.setRepeatMode(
             when (engine.mode) {
-                PlayMode.REPEAT_ONE -> MediaSessionCompat.REPEAT_MODE_ONE
-                else -> MediaSessionCompat.REPEAT_MODE_NONE
+                PlayMode.REPEAT_ONE -> 1
+                else -> 0
             }
         )
 

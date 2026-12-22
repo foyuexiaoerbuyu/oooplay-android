@@ -171,6 +171,9 @@ class MainActivity : AppCompatActivity() {
     private fun toast(resId: Int) =
         android.widget.Toast.makeText(this, resId, android.widget.Toast.LENGTH_SHORT).show()
 
+    private fun toast(text: String) =
+        android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
+
     /** 秒数格式化为 mm:ss。 */
     private fun formatSleep(sec: Int): String {
         val m = sec / 60
@@ -226,10 +229,8 @@ class MainActivity : AppCompatActivity() {
         binding.btnSleep.setOnClickListener {
             engine.cycleSleep()
             val m = engine.sleepMinutes
-            toast(
-                if (m == null) R.string.sleep_canceled
-                else getString(R.string.sleep_on_fmt, m)
-            )
+            if (m == null) toast(R.string.sleep_canceled)
+            else toast(getString(R.string.sleep_on_fmt, m))
         }
         // 原作：无外部输出设备时 AirPlay 入口不显示
         binding.btnAirPlay.visibility = View.GONE
