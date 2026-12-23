@@ -15,10 +15,24 @@ android {
         versionName "1.0"
     }
 
+    // 统一测试签名：keystore 随仓库提交，多台电脑打包出的 APK 签名一致，可直接覆盖安装，不会出现签名不符
+    signingConfigs {
+        test {
+            storeFile file('oooplay-test.jks')
+            storePassword 'oooplay123'
+            keyAlias 'oooplay'
+            keyPassword 'oooplay123'
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig signingConfigs.test
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.test
         }
     }
 

@@ -81,6 +81,7 @@ app/src/main/java/com/yintop/oooplay/
 ## 三、构建与运行
 
 - Android Studio Hedgehog 或更高；JDK 11；minSdk 21，targetSdk 33。
+- **统一测试签名**：仓库内置 `app/oooplay-test.jks`（别名 `oooplay`，库口令 / 密钥口令 `oooplay123`，RSA 2048，有效期 30 年），debug 与 release 均用它签名。keystore 随源码提交，多台电脑打包出的 APK 签名一致，可直接覆盖安装，不会出现签名不符；该证书仅供学习调试，不用于正式发布。
 - 打开工程目录后 Gradle 同步即可。离线环境下依赖取自本地 Gradle 缓存；`app/libs/media-1.7.0.aar` 为内置的 media-compat（MediaSessionCompat 等），经 `settings.gradle` 的 flatDir 引入；该 aar 原始声明 minCompileSdk 34，已在本地包内修正为 33 以匹配 compileSdk 33。
 - **本地音乐**：首次进入申请读取音频权限（Android 13+ `READ_MEDIA_AUDIO`，以下 `READ_EXTERNAL_STORAGE`），通过 `MediaStore.Audio` 读取设备内音乐；按 `DATE_ADDED` 倒序，新加入设备的歌曲排在顶部。设备没有音乐时回退内置示例曲库，便于在空设备上演示交互；拒绝权限会显示空态提示。
 - **启动页过渡**：`SplashActivity` 中品牌圆盘回弹入场、标题上浮淡入、版本号错开淡入，随后整体缩放淡出，淡入进入主界面，与原作“启动画面连贯衔接”一致。
