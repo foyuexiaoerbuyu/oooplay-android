@@ -8,11 +8,21 @@
         <item name="colorPrimaryDark">@color/btn_dark</item>
         <item name="colorAccent">@color/accent</item>
         <item name="android:textColorPrimary">@color/text_title</item>
+        <!-- 长按弹窗为深色气泡，菜单项文字外观统一使用浅色 -->
+        <item name="textAppearanceLargePopupMenu">@style/OooPlayPopupTextAppearance</item>
+        <item name="textAppearanceSmallPopupMenu">@style/OooPlayPopupTextAppearance</item>
     </style>
 
-    <!-- 长按弹出菜单：深色气泡 + 浅色文字，保证对比度 -->
+    <!-- 长按弹窗菜单文字外观：深色背景上的浅色文字 -->
+    <style name="OooPlayPopupTextAppearance" parent="TextAppearance.AppCompat.Large">
+        <item name="android:textColor">@color/text_on_dark</item>
+    </style>
+
+    <!-- 长按弹出菜单：深色气泡 + 浅色文字，保证对比度；显式指定弹窗背景避免透明 -->
     <style name="OooPlayPopup" parent="ThemeOverlay.AppCompat.Dark">
+        <item name="android:popupBackground">@drawable/bg_popup</item>
         <item name="android:textColorPrimary">@color/text_on_dark</item>
         <item name="android:textColorSecondary">@color/text_on_dark</item>
+        <item name="android:itemBackground">@android:color/transparent</item>
     </style>
 </resources>

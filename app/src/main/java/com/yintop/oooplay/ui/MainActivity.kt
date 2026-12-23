@@ -15,6 +15,7 @@ import android.os.Looper
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -22,6 +23,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -34,6 +36,7 @@ import com.yintop.oooplay.R
 import com.yintop.oooplay.data.PlaylistManager
 import com.yintop.oooplay.data.SongRepository
 import com.yintop.oooplay.databinding.ActivityMainBinding
+import com.yintop.oooplay.databinding.RowPlaylistBinding
 import com.yintop.oooplay.model.Song
 import com.yintop.oooplay.player.PlaybackEngine
 import com.yintop.oooplay.player.PlaybackService
@@ -111,7 +114,7 @@ class MainActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 when {
                     aboutOpen -> closeAboutPanel()
-                    playlistOpen -> closePlaylistPanel()
+                    playlistViewOpen -> closePlaylistView()
                     else -> {
                         isEnabled = false
                         onBackPressedDispatcher.onBackPressed()
@@ -347,7 +350,8 @@ class MainActivity : AppCompatActivity() {
 
     /** 长按歌曲行：添加到歌单，或从当前自建歌单移除。 */
     private fun showSongMenu(song: Song, anchor: View) {
-        val menu = PopupMenu(this, anchor, GravityCompat.START, R.style.OooPlayPopup, 0)
+        // 5 参构造：第 4 位为主题 attr 槽（传 0），第 5 位才是弹窗样式资源
+        val menu = PopupMenu(this, anchor, GravityCompat.START, 0, R.style.OooPlayPopup)
         menu.menu.add(0, MENU_ADD, 0, R.string.add_to_playlist)
         val inCurrent = playlistManager.currentId != PlaylistManager.ALL_MUSIC_ID &&
             playlistManager.playlist(playlistManager.currentId)
@@ -355,7 +359,10 @@ class MainActivity : AppCompatActivity() {
         if (inCurrent) menu.menu.add(0, MENU_REMOVE, 1, R.string.remove_from_playlist)
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                MENU_ADD -> showAddToPlaylistDialog(song)
+                MENU_ADD -> {
+                    menu.dismiss()
+                    showAddToPlaylistDialog(song)
+                }
                 MENU_REMOVE -> {
                     playlistManager.removeFrom(playlistManager.currentId, song.id)
                     refresh()
@@ -367,22 +374,44 @@ class MainActivity : AppCompatActivity() {
         menu.show()
     }
 
-    /** 选择目标自建歌单并加入；还没有歌单时提示先新建。 */
+    /** 选择目标自建歌单并加入：屏幕居中弹框；还没有歌单时提示先新建。 */
     private fun showAddToPlaylistDialog(song: Song) {
         val pls = playlistManager.playlists()
         if (pls.isEmpty()) {
             toast(R.string.no_playlist_yet)
             return
         }
-        val names = pls.map { "${it.name}（${it.songIds.size}）" }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(R.string.add_to_playlist)
-            .setItems(names) { _, which ->
-                playlistManager.addTo(pls[which].id, song.id)
+
+        val dialog = android.app.Dialog(this)
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_add_to_playlist, null)
+        val container = view.findViewById<LinearLayout>(R.id.playlistContainer)
+
+        pls.forEach { pl ->
+            val row = RowPlaylistBinding.inflate(LayoutInflater.from(this), container, false)
+            row.plName.text = pl.name
+            row.plCount.text = getString(R.string.playlist_count, pl.songIds.size)
+            row.root.setOnClickListener {
+                playlistManager.addTo(pl.id, song.id)
                 refresh()
                 toast(R.string.added_to_playlist)
+                dialog.dismiss()
             }
-            .show()
+            container.addView(row.root)
+        }
+
+        view.findViewById<TextView>(R.id.btnCancel).setOnClickListener { dialog.dismiss() }
+        dialog.setContentView(view)
+
+        val window = dialog.window
+        window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        window?.setGravity(android.view.Gravity.CENTER)
+        val lp = window?.attributes
+        lp?.width = (320f * resources.displayMetrics.density).toInt()
+        lp?.height = android.view.WindowManager.LayoutParams.WRAP_CONTENT
+        lp?.dimAmount = 0.5f
+        window?.attributes = lp
+
+        dialog.show()
     }
 
     // ---------- 左侧栏 ----------
@@ -392,7 +421,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnInfo.setOnClickListener {
             if (aboutOpen) closeAboutPanel() else openAboutPanel()
         }
-        binding.btnPlaylists.setOnClickListener { togglePlaylistPanel() }
+        binding.btnPlaylists.setOnClickListener { togglePlaylistView() }
         binding.btnSearch.setOnClickListener { toggleSearch() }
         binding.btnMode.setOnClickListener {
             engine.cycleMode()
@@ -433,32 +462,55 @@ class MainActivity : AppCompatActivity() {
         binding.btnNewPlaylist.setOnClickListener { showNewPlaylistDialog() }
     }
 
-    private fun togglePlaylistPanel() {
-        if (playlistOpen) closePlaylistPanel() else openPlaylistPanel()
+    private fun togglePlaylistView() {
+        if (playlistViewOpen) closePlaylistView() else openPlaylistView()
+    }
+
+    private fun openPlaylistView() {
+        closeAboutPanel(animated = false)
+        refreshPlaylistPanel()
+        playlistViewOpen = true
+        swapListView(showPlaylist = true)
+    }
+
+    private fun closePlaylistView() {
+        if (!playlistViewOpen) return
+        playlistViewOpen = false
+        swapListView(showPlaylist = false)
+    }
+
+    /** 歌曲视图 / 歌单视图切换：旧视图淡出滑出、新视图淡入滑入，带切换动画。 */
+    private fun swapListView(showPlaylist: Boolean) {
+        val from = if (showPlaylist) binding.songView else binding.playlistView
+        val to = if (showPlaylist) binding.playlistView else binding.songView
+        if (to.visibility == View.VISIBLE) return
+        val slide = 24f * resources.displayMetrics.density
+        to.visibility = View.VISIBLE
+        to.alpha = 0f
+        to.translationX = if (showPlaylist) slide else -slide
+        to.animate()
+            .alpha(1f).translationX(0f)
+            .setDuration(220)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .withLayer()
+            .start()
+        from.animate()
+            .alpha(0f)
+            .setDuration(180)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction {
+                from.visibility = View.GONE
+                from.alpha = 1f
+                from.translationX = 0f
+            }
+            .start()
     }
 
     /** 打开关于页：左栏逐帧变宽把主页与竖排菜单向右推出。 */
     private fun openAboutPanel() {
-        closePlaylistPanel(animated = false)
+        closePlaylistView()
         aboutOpen = true
         pushPanel(binding.aboutPanel, open = true)
-    }
-
-    private fun openPlaylistPanel() {
-        closeAboutPanel(animated = false)
-        refreshPlaylistPanel()
-        playlistOpen = true
-        pushPanel(binding.playlistPanel, open = true)
-    }
-
-    private fun closePlaylistPanel(animated: Boolean = true) {
-        if (!playlistOpen) return
-        playlistOpen = false
-        if (animated) {
-            pushPanel(binding.playlistPanel, open = false)
-        } else {
-            forceHidePanel(binding.playlistPanel)
-        }
     }
 
     /** 关闭关于页：左栏逐帧变窄，主页与竖排菜单跟随向左归位。 */
@@ -475,7 +527,7 @@ class MainActivity : AppCompatActivity() {
     private fun onPlaylistSelected(id: Long) {
         playlistManager.select(id)
         refresh()
-        closePlaylistPanel()
+        closePlaylistView()
         val name = if (id == PlaylistManager.ALL_MUSIC_ID) getString(R.string.all_music)
             else playlistManager.playlist(id)?.name.orEmpty()
         toast(name)
@@ -498,7 +550,7 @@ class MainActivity : AppCompatActivity() {
                 val pl = playlistManager.create(name)
                 playlistManager.select(pl.id)
                 refresh()
-                closePlaylistPanel()
+                closePlaylistView()
                 toast(getString(R.string.playlist_created, pl.name))
             }
             .setNegativeButton(R.string.cancel, null)
@@ -507,7 +559,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 关于 / 歌单页的逻辑展开状态：以状态判断开合，动画途中再次点击可直接反向。 */
     private var aboutOpen = false
-    private var playlistOpen = false
+    private var playlistViewOpen = false
 
     /** 滑入动画的时长（ms）。 */
     private val slideInDuration = 320L
@@ -716,6 +768,8 @@ class MainActivity : AppCompatActivity() {
             drawer.visibility = View.GONE
         }
         drawer.layoutParams = lp
+        // 动画收尾后按抽屉可见性刷新侧边栏高亮，避免收起后搜索图标残留橙色
+        updateSideBarTint()
     }
 
     /** 逐帧推拉开合：高度挤压与位移在同一帧完成，中途点击可从当前进度连续反向。 */
@@ -797,6 +851,11 @@ class MainActivity : AppCompatActivity() {
             true
         }
         binding.btnClear.setOnClickListener {
+            // 搜索框无内容时再次点叉号：模拟点按左侧菜单的搜索按钮，收起搜索抽屉
+            if (binding.searchInput.text.isNullOrEmpty()) {
+                binding.btnSearch.performClick()
+                return@setOnClickListener
+            }
             binding.searchInput.setText("")
             artistFilter = null
             binding.searchInput.hint = getString(R.string.search_hint)

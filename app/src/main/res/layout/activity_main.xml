@@ -142,52 +142,6 @@
         </LinearLayout>
         </FrameLayout>
 
-        <!-- 左栏：歌单页（全部音乐 + 自建歌单，底部新建歌单） -->
-        <FrameLayout
-            android:id="@+id/playlistPanel"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@color/bg_root"
-            android:visibility="gone">
-
-        <LinearLayout
-            android:id="@+id/playlistContent"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:gravity="center_horizontal"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/playlists"
-                android:textColor="@color/text_title"
-                android:textSize="22dp"
-                android:textStyle="bold" />
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/playlistList"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:layout_marginTop="16dp"
-                android:clipToPadding="false" />
-
-            <Button
-                android:id="@+id/btnNewPlaylist"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="?attr/selectableItemBackground"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:textColor="@color/accent"
-                android:text="@string/new_playlist" />
-        </LinearLayout>
-        </FrameLayout>
-
         <!-- 右栏：层叠结构，圆盘跨压在侧边栏与列表交界处 -->
         <FrameLayout
             android:id="@+id/mainLayer"
@@ -225,6 +179,8 @@
                             android:orientation="vertical"
                             android:gravity="center_horizontal">
 
+                    <!-- TODO(后续功能菜单): 预留「歌手 / 专辑 / 播客 / 有声书」侧边栏入口，
+                         按现有 SideBarButton 样式在下方追加图标按钮即可 -->
                     <ImageButton
                         android:id="@+id/btnInfo"
                         style="@style/SideBarButton"
@@ -334,43 +290,90 @@
                         android:layout_height="0dp"
                         android:layout_weight="1">
 
-                        <androidx.recyclerview.widget.RecyclerView
-                            android:id="@+id/list"
+                        <!-- 歌曲视图 -->
+                        <FrameLayout
+                            android:id="@+id/songView"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent">
+
+                            <androidx.recyclerview.widget.RecyclerView
+                                android:id="@+id/list"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:clipToPadding="false" />
+
+                            <LinearLayout
+                                android:id="@+id/emptyContainer"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:orientation="vertical"
+                                android:gravity="center"
+                                android:padding="24dp">
+
+                                <TextView
+                                    android:id="@+id/emptyView"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="center"
+                                    android:textColor="@color/text_sub"
+                                    android:textSize="15dp"
+                                    android:lineSpacingExtra="6dp"
+                                    android:visibility="gone"
+                                    android:text="@string/empty_state" />
+
+                                <Button
+                                    android:id="@+id/btnPermissionSettings"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="16dp"
+                                    android:background="?attr/selectableItemBackground"
+                                    android:paddingStart="16dp"
+                                    android:paddingEnd="16dp"
+                                    android:textColor="@color/accent"
+                                    android:text="@string/permission_settings_action"
+                                    android:visibility="gone" />
+                            </LinearLayout>
+                        </FrameLayout>
+
+                        <!-- 歌单视图：与歌曲视图在同一列表区切换，不再使用独立推入页面；
+                             新建歌单按钮固定在列表顶部，位于列表滚动区之外，不会遮挡列表数据 -->
+                        <LinearLayout
+                            android:id="@+id/playlistView"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:clipToPadding="false" />
-
-                        <LinearLayout
-                            android:id="@+id/emptyContainer"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_gravity="center"
                             android:orientation="vertical"
-                            android:gravity="center"
-                            android:padding="24dp">
+                            android:visibility="gone">
 
-                            <TextView
-                                android:id="@+id/emptyView"
-                                android:layout_width="wrap_content"
+                            <LinearLayout
+                                android:id="@+id/playlistHeader"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:gravity="center"
-                                android:textColor="@color/text_sub"
-                                android:textSize="15dp"
-                                android:lineSpacingExtra="6dp"
-                                android:visibility="gone"
-                                android:text="@string/empty_state" />
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:paddingStart="14dp"
+                                android:paddingEnd="14dp"
+                                android:paddingTop="10dp"
+                                android:paddingBottom="10dp"
+                                android:background="@color/bg_root">
 
-                            <Button
-                                android:id="@+id/btnPermissionSettings"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="16dp"
-                                android:background="?attr/selectableItemBackground"
-                                android:paddingStart="16dp"
-                                android:paddingEnd="16dp"
-                                android:textColor="@color/accent"
-                                android:text="@string/permission_settings_action"
-                                android:visibility="gone" />
+                                <Button
+                                    android:id="@+id/btnNewPlaylist"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:background="?attr/selectableItemBackground"
+                                    android:paddingStart="16dp"
+                                    android:paddingEnd="16dp"
+                                    android:textColor="@color/accent"
+                                    android:text="@string/new_playlist" />
+                            </LinearLayout>
+
+                            <androidx.recyclerview.widget.RecyclerView
+                                android:id="@+id/playlistList"
+                                android:layout_width="match_parent"
+                                android:layout_height="0dp"
+                                android:layout_weight="1"
+                                android:clipToPadding="false" />
                         </LinearLayout>
                     </FrameLayout>
 
