@@ -9,4 +9,10 @@
         <item name="colorAccent">@color/accent</item>
         <item name="android:textColorPrimary">@color/text_title</item>
     </style>
+
+    <!-- 长按弹出菜单：深色气泡 + 浅色文字，保证对比度 -->
+    <style name="OooPlayPopup" parent="ThemeOverlay.AppCompat.Dark">
+        <item name="android:textColorPrimary">@color/text_on_dark</item>
+        <item name="android:textColorSecondary">@color/text_on_dark</item>
+    </style>
 </resources>

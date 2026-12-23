@@ -212,6 +212,25 @@ class SongRepository(
     }
 
     /**
+     * 撤销置顶 / 置底：把歌曲插回移动前的原索引（边界自动夹紧）。
+     * 曲目已不在列表（被删 / 库变）时返回 false。
+     */
+    fun restoreToIndex(song: Song, originalIndex: Int): Boolean {
+        val idx = songs.indexOfFirst { it.id == song.id }
+        if (idx < 0) return false
+        val target = originalIndex.coerceIn(0, songs.lastIndex)
+        if (idx == target) {
+            persistOrder()
+            return true
+        }
+        songs.removeAt(idx)
+        val clamped = target.coerceIn(0, songs.size)
+        songs.add(clamped, song)
+        persistOrder()
+        return true
+    }
+
+    /**
      * 搜索 / 演唱者筛选后的可见列表。排序仍与全量列表一致（全局生效）。
      */
     fun filtered(query: String, artistFilter: String?): List<Song> {

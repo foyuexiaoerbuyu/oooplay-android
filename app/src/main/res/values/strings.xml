@@ -27,6 +27,7 @@
     <string name="permission_settings_action">去开启权限</string>
     <string name="snack_pinned_top">已置顶</string>
     <string name="snack_pinned_bottom">已置底</string>
+    <string name="undo">撤销</string>
     <string name="queue_ended">列表已播放完毕</string>
     <string name="track_skipped">该曲目无法播放，已跳过</string>
     <string name="filter_by_artist">筛选：%1$s（点 × 退出）</string>
@@ -38,6 +39,7 @@
     <string name="playlists">歌单</string>
     <string name="all_music">全部音乐</string>
     <string name="new_playlist">＋ 新建歌单</string>
+    <string name="new_playlist_title">新建歌单</string>
     <string name="add_to_playlist">添加到歌单…</string>
     <string name="remove_from_playlist">从当前歌单移除</string>
     <string name="added_to_playlist">已加入歌单</string>
@@ -50,4 +52,5 @@
     <string name="playlist_count">%1$d 首</string>
     <string name="confirm">确定</string>
     <string name="cancel">取消</string>
+    <string name="back">返回</string>
 </resources>

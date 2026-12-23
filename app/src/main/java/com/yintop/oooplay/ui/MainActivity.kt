@@ -12,16 +12,23 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.LinearLayout
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
+import androidx.core.view.GravityCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.yintop.oooplay.R
 import com.yintop.oooplay.data.PlaylistManager
@@ -50,6 +57,18 @@ class MainActivity : AppCompatActivity() {
     private var artistFilter: String? = null
     private var suppressWatcher = false
     private var permissionDenied = false
+
+    /** 待撤销的置顶 / 置底快照：歌曲、移动前原索引、置底前是否为当前播放曲、是否置底。 */
+    private class UndoAction(
+        val song: Song,
+        val originalIndex: Int,
+        val wasCurrent: Boolean,
+        val movedToBottom: Boolean,
+    )
+
+    private val undoHandler = Handler(Looper.getMainLooper())
+    private var undoAction: UndoAction? = null
+    private val undoBarDismiss = Runnable { hideUndoBar() }
 
     private val audioPermission: String
         get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
@@ -86,6 +105,20 @@ class MainActivity : AppCompatActivity() {
         bindDisc()
         bindTransport()
         binding.btnPermissionSettings.setOnClickListener { openAppSettings() }
+
+        // 返回键：关于页 / 歌单页展开时，整页向左平移关闭；否则交给系统默认行为
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    aboutOpen -> closeAboutPanel()
+                    playlistOpen -> closePlaylistPanel()
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        })
 
         // 启动后台播放服务并绑定，复用同一套引擎 / 仓库 / 通知；播放开始时服务再上前台
         val svcIntent = Intent(this, PlaybackService::class.java)
@@ -155,11 +188,11 @@ class MainActivity : AppCompatActivity() {
         refreshPlaylistPanel()
     }
 
-    /** 当前歌单 + 搜索 / 演唱者筛选后的可见列表。全部音乐时不过滤。 */
+    /** 当前歌单 + 搜索 / 演唱者筛选后的可见列表。全部音乐时不过滤；自建歌单即使为空也按空列表过滤。 */
     private fun visibleSongs(): List<Song> {
         val base = repo.filtered(query, artistFilter)
+        if (playlistManager.currentId == PlaylistManager.ALL_MUSIC_ID) return base
         val ids = playlistManager.currentSongIds()
-        if (ids.isEmpty()) return base
         return base.filter { it.id in ids }
     }
 
@@ -204,6 +237,63 @@ class MainActivity : AppCompatActivity() {
     private fun toast(text: String) =
         android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
 
+    // ---------- 撤销提示条 ----------
+
+    /** 底部弹出撤销条：左侧提示文案，右侧「撤销」；约 4 秒后自动收起。 */
+    private fun showUndoBar(messageRes: Int, action: UndoAction) {
+        undoAction = action
+        undoHandler.removeCallbacks(undoBarDismiss)
+        binding.undoMessage.setText(messageRes)
+        binding.undoAction.setOnClickListener { onUndoClicked() }
+
+        val bar = binding.undoBar
+        bar.animate().cancel()
+        bar.visibility = View.VISIBLE
+        val slide = 24f * resources.displayMetrics.density
+        bar.alpha = 0f
+        bar.translationY = slide
+        bar.animate()
+            .alpha(1f).translationY(0f)
+            .setDuration(250)
+            .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+            .withLayer()
+            .start()
+        undoHandler.postDelayed(undoBarDismiss, 4000)
+    }
+
+    /** 收起撤销条并复位透明度 / 位移。 */
+    private fun hideUndoBar() {
+        undoHandler.removeCallbacks(undoBarDismiss)
+        val bar = binding.undoBar
+        if (bar.visibility != View.VISIBLE) return
+        bar.animate().cancel()
+        val slide = 24f * resources.displayMetrics.density
+        bar.animate()
+            .alpha(0f).translationY(slide)
+            .setDuration(200)
+            .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+            .withLayer()
+            .withEndAction {
+                bar.visibility = View.GONE
+                bar.alpha = 1f
+                bar.translationY = 0f
+            }
+            .start()
+        undoAction = null
+    }
+
+    /** 点击「撤销」：恢复移动前的排序；置底且原为当前曲则回退播放该曲。 */
+    private fun onUndoClicked() {
+        val action = undoAction ?: return
+        undoHandler.removeCallbacks(undoBarDismiss)
+        repo.restoreToIndex(action.song, action.originalIndex)
+        if (action.movedToBottom && action.wasCurrent) {
+            engine.play(action.song)
+        }
+        refresh()
+        hideUndoBar()
+    }
+
     /** 秒数格式化为 mm:ss。 */
     private fun formatSleep(sec: Int): String {
         val m = sec / 60
@@ -228,18 +318,28 @@ class MainActivity : AppCompatActivity() {
 
         override fun onSwipeTop(song: Song) {
             // 左滑升级：置顶；正在播放的歌曲不中断播放，队列锚点保持原位（规则 1）
+            val orig = repo.songs.indexOfFirst { it.id == song.id }
+            if (orig <= 0) return // 本就在顶部或不存在，无需撤销
             repo.moveToTop(song)
             refresh()
-            toast(R.string.snack_pinned_top)
+            showUndoBar(
+                R.string.snack_pinned_top,
+                UndoAction(song, orig, wasCurrent = false, movedToBottom = false)
+            )
         }
 
         override fun onSwipeBottom(song: Song) {
             // 右滑降级：置底；正在播放则停止并切到下一首（规则 1）
+            val orig = repo.songs.indexOfFirst { it.id == song.id }
+            if (orig < 0 || orig == repo.songs.lastIndex) return
             val isCurrent = song.id == engine.current?.id
             repo.moveToBottom(song)
             refresh()
             if (isCurrent) engine.next()
-            toast(R.string.snack_pinned_bottom)
+            showUndoBar(
+                R.string.snack_pinned_bottom,
+                UndoAction(song, orig, wasCurrent = isCurrent, movedToBottom = true)
+            )
         }
 
         override fun onSongLongClick(song: Song, anchor: View) = showSongMenu(song, anchor)
@@ -247,7 +347,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 长按歌曲行：添加到歌单，或从当前自建歌单移除。 */
     private fun showSongMenu(song: Song, anchor: View) {
-        val menu = PopupMenu(this, anchor)
+        val menu = PopupMenu(this, anchor, GravityCompat.START, R.style.OooPlayPopup, 0)
         menu.menu.add(0, MENU_ADD, 0, R.string.add_to_playlist)
         val inCurrent = playlistManager.currentId != PlaylistManager.ALL_MUSIC_ID &&
             playlistManager.playlist(playlistManager.currentId)
@@ -288,14 +388,9 @@ class MainActivity : AppCompatActivity() {
     // ---------- 左侧栏 ----------
 
     private fun bindSideBar() {
-        // 关于入口：切换左半屏关于面板显隐（与原作同屏分栏一致，不另起弹窗），带淡入 + 侧滑动画
+        // 关于入口：左栏页面逐帧推入，主页与竖排菜单被挤压右移；再次点击跟随左移归位
         binding.btnInfo.setOnClickListener {
-            closePlaylistPanel()
-            if (binding.aboutPanel.visibility == View.VISIBLE) {
-                fadeOut(binding.aboutPanel, dx = -panelOffset)
-            } else {
-                fadeIn(binding.aboutPanel, dx = -panelOffset)
-            }
+            if (aboutOpen) closeAboutPanel() else openAboutPanel()
         }
         binding.btnPlaylists.setOnClickListener { togglePlaylistPanel() }
         binding.btnSearch.setOnClickListener { toggleSearch() }
@@ -339,23 +434,42 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun togglePlaylistPanel() {
-        if (binding.playlistPanel.visibility == View.VISIBLE) closePlaylistPanel() else openPlaylistPanel()
+        if (playlistOpen) closePlaylistPanel() else openPlaylistPanel()
+    }
+
+    /** 打开关于页：左栏逐帧变宽把主页与竖排菜单向右推出。 */
+    private fun openAboutPanel() {
+        closePlaylistPanel(animated = false)
+        aboutOpen = true
+        pushPanel(binding.aboutPanel, open = true)
     }
 
     private fun openPlaylistPanel() {
-        closeAboutPanel()
+        closeAboutPanel(animated = false)
         refreshPlaylistPanel()
-        fadeIn(binding.playlistPanel, dx = panelOffset)
+        playlistOpen = true
+        pushPanel(binding.playlistPanel, open = true)
     }
 
-    private fun closePlaylistPanel() {
-        if (binding.playlistPanel.visibility != View.VISIBLE) return
-        fadeOut(binding.playlistPanel, dx = panelOffset)
+    private fun closePlaylistPanel(animated: Boolean = true) {
+        if (!playlistOpen) return
+        playlistOpen = false
+        if (animated) {
+            pushPanel(binding.playlistPanel, open = false)
+        } else {
+            forceHidePanel(binding.playlistPanel)
+        }
     }
 
-    private fun closeAboutPanel() {
-        if (binding.aboutPanel.visibility != View.VISIBLE) return
-        fadeOut(binding.aboutPanel, dx = -panelOffset)
+    /** 关闭关于页：左栏逐帧变窄，主页与竖排菜单跟随向左归位。 */
+    private fun closeAboutPanel(animated: Boolean = true) {
+        if (!aboutOpen) return
+        aboutOpen = false
+        if (animated) {
+            pushPanel(binding.aboutPanel, open = false)
+        } else {
+            forceHidePanel(binding.aboutPanel)
+        }
     }
 
     private fun onPlaylistSelected(id: Long) {
@@ -373,7 +487,7 @@ class MainActivity : AppCompatActivity() {
             setSingleLine(true)
         }
         AlertDialog.Builder(this)
-            .setTitle(R.string.new_playlist)
+            .setTitle(R.string.new_playlist_title)
             .setView(input)
             .setPositiveButton(R.string.confirm) { _, _ ->
                 val name = input.text.toString().trim()
@@ -393,6 +507,163 @@ class MainActivity : AppCompatActivity() {
 
     /** 面板 / 搜索栏滑入滑出的位移量（dp 转 px）。 */
     private val panelOffset by lazy { 28f * resources.displayMetrics.density }
+
+    /** 关于 / 歌单页的逻辑展开状态：以状态判断开合，动画途中再次点击可直接反向。 */
+    private var aboutOpen = false
+    private var playlistOpen = false
+
+    /** 滑入动画的时长（ms）。 */
+    private val slideInDuration = 320L
+
+    /** 滑出动画的时长（ms）。 */
+    private val slideOutDuration = 280L
+
+    /**
+     * XML 中左栏与主页栏的权重，用于换算展开后左栏应占的宽度。
+     * 动画期间两个子 View 改用像素宽度（weight 置 0），结束后恢复权重布局，因此权重只读取一次。
+     */
+    private var panelWeight = 1f
+    private var mainWeight = 1.15f
+    private var weightsCaptured = false
+
+    /** 当前推挤进度：0 完全收起，1 完全展开；动画途中反向时以此为起点连续过渡。 */
+    private var pushProgress = 0f
+    private var pushAnim: ValueAnimator? = null
+
+    private fun captureWeights() {
+        if (weightsCaptured) return
+        panelWeight = (binding.aboutPanel.layoutParams as LinearLayout.LayoutParams).weight
+        mainWeight = (binding.mainLayer.layoutParams as LinearLayout.LayoutParams).weight
+        weightsCaptured = true
+    }
+
+    /** 展开后左栏页面应占的宽度（px）。 */
+    private fun panelFullWidth(): Float {
+        val row = binding.mainLayer.parent as LinearLayout
+        val total = if (row.width > 0) row.width.toFloat()
+            else resources.displayMetrics.widthPixels.toFloat()
+        return total * panelWeight / (panelWeight + mainWeight)
+    }
+
+    /**
+     * 按进度写入左右两栏的实际宽度：左栏逐帧变宽、主页逐帧变窄，
+     * 竖排菜单随主页一起向右移动，观感即"被关于页推着走"；关闭时同速反向归位。
+     */
+    private fun applyPush(panel: View, progress: Float) {
+        val row = panel.parent as LinearLayout
+        val total = row.width
+        if (total <= 0) return
+        val full = panelFullWidth()
+        val panelW = (full * progress).toInt().coerceIn(0, full.toInt())
+        // 取整后宽度未变的帧直接跳过，避免无谓的整树重排
+        if (panelW == lastPushWidth) return
+        lastPushWidth = panelW
+        (panel.layoutParams as LinearLayout.LayoutParams).apply {
+            width = panelW
+            weight = 0f
+        }
+        (binding.mainLayer.layoutParams as LinearLayout.LayoutParams).apply {
+            width = (total - panelW).coerceAtLeast(1)
+            weight = 0f
+        }
+        contentOf(panel)?.let { content ->
+            if (content.width != full.toInt()) {
+                content.layoutParams = content.layoutParams.apply { width = full.toInt() }
+            }
+            content.translationX = (panelW - full).toFloat()
+        }
+        row.requestLayout()
+    }
+
+    /** 上一帧已生效的左栏宽度，用于跳过宽度无变化的冗余帧。 */
+    private var lastPushWidth = -1
+
+    /** 取页面容器内的内容层（首个子 View）。 */
+    private fun contentOf(panel: View): View? = (panel as? LinearLayout)?.getChildAt(0)
+        ?: (panel as? FrameLayout)?.getChildAt(0)
+
+    /** 动画收尾：完全展开则恢复权重布局；完全收起则置回隐藏并复位。 */
+    private fun finishPush(panel: View, opened: Boolean) {
+        if (opened) {
+            pushProgress = 1f
+        } else {
+            pushProgress = 0f
+            panel.visibility = View.GONE
+        }
+        panel.translationX = 0f
+        (panel.layoutParams as LinearLayout.LayoutParams).apply {
+            width = 0
+            weight = panelWeight
+        }
+        (binding.mainLayer.layoutParams as LinearLayout.LayoutParams).apply {
+            width = 0
+            weight = mainWeight
+        }
+        // 内容层交还给权重布局自适应，恢复满宽且不偏移
+        contentOf(panel)?.let { content ->
+            content.layoutParams = content.layoutParams.apply { width = FrameLayout.LayoutParams.MATCH_PARENT }
+            content.translationX = 0f
+        }
+        panel.requestLayout()
+    }
+
+    /** 逐帧推挤开合：宽度重排与位移在同一帧完成，中途点击可从当前进度连续反向。 */
+    private fun pushPanel(panel: View, open: Boolean) {
+        captureWeights()
+        // 先摘掉句柄再取消，避免上一次动画的收尾回调覆盖本次目标状态
+        pushAnim?.let {
+            pushAnim = null
+            it.cancel()
+        }
+        lastPushWidth = -1
+        if (open && panel.visibility != View.VISIBLE) {
+            // 置为可见前先锁定为收起宽度，避免首帧出现一闪的满宽画面
+            val total = (panel.parent as LinearLayout).width
+            (panel.layoutParams as LinearLayout.LayoutParams).apply {
+                width = 0
+                weight = 0f
+            }
+            (binding.mainLayer.layoutParams as LinearLayout.LayoutParams).apply {
+                width = total
+                weight = 0f
+            }
+            panel.visibility = View.VISIBLE
+            pushProgress = 0f
+        }
+        val to = if (open) 1f else 0f
+        val span = Math.abs(to - pushProgress)
+        if (span < 0.001f) {
+            finishPush(panel, open)
+            return
+        }
+        val anim = ValueAnimator.ofFloat(pushProgress, to)
+        anim.duration = ((if (open) slideInDuration else slideOutDuration) * span)
+            .toLong().coerceAtLeast(90L)
+        anim.interpolator = if (open) android.view.animation.DecelerateInterpolator()
+            else android.view.animation.AccelerateInterpolator()
+        anim.addUpdateListener {
+            pushProgress = it.animatedValue as Float
+            applyPush(panel, pushProgress)
+        }
+        anim.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (pushAnim !== animation) return
+                pushAnim = null
+                finishPush(panel, to > 0.5f)
+            }
+        })
+        pushAnim = anim
+        anim.start()
+    }
+
+    /** 立即收起页面：取消动画，恢复权重布局并置回隐藏，不产生中间帧。 */
+    private fun forceHidePanel(view: View) {
+        pushAnim?.let {
+            pushAnim = null
+            it.cancel()
+        }
+        finishPush(view, opened = false)
+    }
 
     /** 淡入 + 平移展开：先置可见，再从 (dx, dy) 偏移归位；两端缓动 + 硬件层保证顺滑。 */
     private fun fadeIn(view: View, dx: Float = 0f, dy: Float = 0f) {
@@ -671,6 +942,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         stopRepeatSeek()
+        undoHandler.removeCallbacks(undoBarDismiss)
         try { unbindService(conn) } catch (_: IllegalArgumentException) { }
         service = null
         super.onDestroy()
