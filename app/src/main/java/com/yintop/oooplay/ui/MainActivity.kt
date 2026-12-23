@@ -505,9 +505,6 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** 面板 / 搜索栏滑入滑出的位移量（dp 转 px）。 */
-    private val panelOffset by lazy { 28f * resources.displayMetrics.density }
-
     /** 关于 / 歌单页的逻辑展开状态：以状态判断开合，动画途中再次点击可直接反向。 */
     private var aboutOpen = false
     private var playlistOpen = false
@@ -665,34 +662,101 @@ class MainActivity : AppCompatActivity() {
         finishPush(view, opened = false)
     }
 
-    /** 淡入 + 平移展开：先置可见，再从 (dx, dy) 偏移归位；两端缓动 + 硬件层保证顺滑。 */
-    private fun fadeIn(view: View, dx: Float = 0f, dy: Float = 0f) {
-        view.animate().cancel()
-        view.visibility = View.VISIBLE
-        view.alpha = 0f
-        view.translationX = dx
-        view.translationY = dy
-        view.animate()
-            .alpha(1f).translationX(0f).translationY(0f)
-            .setDuration(300)
-            .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
-            .withLayer()
-            .start()
+    // ---------- 搜索条抽屉 ----------
+
+    /** 搜索条是否展开。 */
+    private var searchOpen = false
+
+    /** 当前抽屉展开进度：0 完全收起，1 完全拉出；中途反向时以此为起点连续过渡。 */
+    private var searchProgress = 0f
+    private var searchAnim: ValueAnimator? = null
+    private var lastSearchHeight = -1
+
+    /** 抽屉完全拉出后再聚焦输入框，避免输入法动画与抽屉动画同帧叠加造成掉帧。 */
+    private var searchFocusPending = false
+
+    /** 抽屉完全拉出时的外壳高度（搜索条高度加上下外边距）。 */
+    private fun searchFullHeight(): Int {
+        val bar = binding.searchBar
+        val lp = bar.layoutParams as FrameLayout.LayoutParams
+        val h = bar.measuredHeight + lp.topMargin + lp.bottomMargin
+        return if (h > 0) h else (64f * resources.displayMetrics.density).toInt()
     }
 
-    /** 淡出 + 平移收起：动画结束后置为 GONE 并复位透明度；两端缓动 + 硬件层。 */
-    private fun fadeOut(view: View, dx: Float = 0f, dy: Float = 0f) {
-        view.animate().cancel()
-        view.animate()
-            .alpha(0f).translationX(dx).translationY(dy)
-            .setDuration(240)
-            .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
-            .withLayer()
-            .withEndAction {
-                view.visibility = View.GONE
-                view.alpha = 1f
+    /** 逐帧写入外壳高度并让搜索条同步位移：列表被连续向下挤压，观感为整条从上方拉出。 */
+    private fun applySearchDrawer(progress: Float) {
+        val full = searchFullHeight()
+        val h = (full * progress).toInt().coerceIn(0, full)
+        // 取整后高度未变的帧直接跳过，避免无谓的整树重排
+        if (h == lastSearchHeight) return
+        lastSearchHeight = h
+        (binding.searchDrawer.layoutParams as LinearLayout.LayoutParams).height = h
+        binding.searchBar.translationY = (h - full).toFloat()
+        binding.searchDrawer.requestLayout()
+    }
+
+    /** 抽屉收尾：展开则交回自适应高度，收起则锁 0 高并置为隐藏。 */
+    private fun finishSearchDrawer(opened: Boolean) {
+        val drawer = binding.searchDrawer
+        val lp = drawer.layoutParams as LinearLayout.LayoutParams
+        if (opened) {
+            searchOpen = true
+            searchProgress = 1f
+            lp.height = LinearLayout.LayoutParams.WRAP_CONTENT
+            binding.searchBar.translationY = 0f
+            if (searchFocusPending) {
+                searchFocusPending = false
+                drawer.post { binding.searchInput.requestFocus() }
             }
-            .start()
+        } else {
+            searchOpen = false
+            searchProgress = 0f
+            lp.height = 0
+            binding.searchBar.translationY = 0f
+            drawer.visibility = View.GONE
+        }
+        drawer.layoutParams = lp
+    }
+
+    /** 逐帧推拉开合：高度挤压与位移在同一帧完成，中途点击可从当前进度连续反向。 */
+    private fun animateSearchDrawer(open: Boolean) {
+        val drawer = binding.searchDrawer
+        searchAnim?.let {
+            searchAnim = null
+            it.cancel()
+        }
+        lastSearchHeight = -1
+        if (open && drawer.visibility != View.VISIBLE) {
+            // 置为可见前先锁 0 高，避免首帧出现一闪的满高画面
+            (drawer.layoutParams as LinearLayout.LayoutParams).height = 0
+            binding.searchBar.translationY = -searchFullHeight().toFloat()
+            searchProgress = 0f
+            drawer.visibility = View.VISIBLE
+        }
+        val to = if (open) 1f else 0f
+        val span = Math.abs(to - searchProgress)
+        if (span < 0.001f) {
+            finishSearchDrawer(open)
+            return
+        }
+        val anim = ValueAnimator.ofFloat(searchProgress, to)
+        anim.duration = ((if (open) slideInDuration else slideOutDuration) * span)
+            .toLong().coerceAtLeast(90L)
+        anim.interpolator = if (open) android.view.animation.DecelerateInterpolator()
+            else android.view.animation.AccelerateInterpolator()
+        anim.addUpdateListener {
+            searchProgress = it.animatedValue as Float
+            applySearchDrawer(searchProgress)
+        }
+        anim.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (searchAnim !== animation) return
+                searchAnim = null
+                finishSearchDrawer(to > 0.5f)
+            }
+        })
+        searchAnim = anim
+        anim.start()
     }
 
     private fun shareApp() {
@@ -863,7 +927,7 @@ class MainActivity : AppCompatActivity() {
         if (service == null) return
         refreshModeButton()
         tint(binding.btnSleep, engine.sleepMinutes != null)
-        tint(binding.btnSearch, binding.searchBar.visibility == View.VISIBLE)
+        tint(binding.btnSearch, binding.searchDrawer.visibility == View.VISIBLE)
     }
 
     /** 按当前播放模式刷新单按钮图标 / 高亮 / 提示文案。 */
@@ -904,17 +968,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleSearch() {
-        if (binding.searchBar.visibility == View.VISIBLE) closeSearch() else openSearch()
+        if (searchOpen) closeSearch() else openSearch()
     }
 
     private fun openSearch() {
-        fadeIn(binding.searchBar, dy = -panelOffset)
-        binding.searchInput.requestFocus()
+        searchFocusPending = true
+        animateSearchDrawer(true)
         updateSideBarTint()
     }
 
     private fun closeSearch() {
-        fadeOut(binding.searchBar, dy = -panelOffset)
+        searchFocusPending = false
+        animateSearchDrawer(false)
         hideKeyboard()
         artistFilter = null
         query = ""

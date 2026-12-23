@@ -280,6 +280,13 @@
                     android:layout_weight="1"
                     android:orientation="vertical">
 
+                    <!-- 搜索条抽屉：外壳高度逐帧撑开挤压下方列表，内部搜索条同步位移，观感为从上方拉出 -->
+                    <FrameLayout
+                        android:id="@+id/searchDrawer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone">
+
                     <!-- 搜索框（搜索态展开） -->
                     <LinearLayout
                         android:id="@+id/searchBar"
@@ -290,8 +297,7 @@
                         android:background="@drawable/bg_search_box"
                         android:layout_margin="10dp"
                         android:paddingStart="12dp"
-                        android:paddingEnd="8dp"
-                        android:visibility="gone">
+                        android:paddingEnd="8dp">
 
                         <ImageView
                             android:layout_width="18dp"
@@ -321,6 +327,7 @@
                             android:src="@drawable/ic_clear"
                             android:contentDescription="@string/off" />
                     </LinearLayout>
+                    </FrameLayout>
 
                     <FrameLayout
                         android:layout_width="match_parent"
